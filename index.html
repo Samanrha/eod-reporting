@@ -12,7 +12,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>The Sundorbon — End of Day Report</title>
 <!-- v20260516-15 -->
-<link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:wght@400;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<!-- Google Fonts load in the background: if Google is slow or blocked, the app still opens
+     straight away in Georgia / system sans, then swaps to the brand fonts when they arrive. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:wght@400;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:wght@400;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"></noscript>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
 :root{
@@ -190,7 +195,7 @@ body{background:var(--green);color:var(--text);font-family:var(--sans);font-size
 
       <!-- Date dropdown: last 7 days -->
       <div class="field">
-        <label>Report Date</label>
+        <label>Report Date <span style="color:var(--red);">*</span></label>
         <select id="f-date" onchange="checkDuplicateDate()">
           <option value="">Select date...</option>
         </select>
@@ -549,6 +554,7 @@ body{background:var(--green);color:var(--text);font-family:var(--sans);font-size
 
       <!-- LATE ORDERS -->
       <div class="section-title">Late Orders (25+ mins)</div>
+      <div style="font-size:11px;color:var(--muted);margin:-4px 0 10px;">Late orders found on the Orderlord screenshots are locked (🔒) and can't be removed. Add the reason, cause and customer status for each one.</div>
 
       <!-- AI screenshot upload for late orders -->
       <div id="late-upload-area"
@@ -2242,6 +2248,9 @@ async function analyseLateImage() {
       minsInp.type = 'text'; minsInp.value = order.minutes_late + ' mins';
       minsInp.placeholder = 'Mins late';
       minsInp.style.cssText = 'background:var(--green-mid);color:var(--gold);font-weight:700;';
+      // Late orders found on the Orderlord screenshots are locked: they can't be edited or deleted
+      nameInp.readOnly = true; minsInp.readOnly = true;
+      nameInp.title = minsInp.title = 'Found on the Orderlord screenshot — can\'t be changed or removed';
 
       var flag = document.createElement('div');
       flag.style.cssText = 'font-size:11px;color:var(--red);padding-top:11px;min-width:55px;font-weight:700;';
@@ -2251,9 +2260,11 @@ async function analyseLateImage() {
       row.appendChild(nameInp);
       row.appendChild(minsInp);
       row.appendChild(flag);
-      var rmBtn = makeRemoveBtn('late-list', row);
-      rmBtn.addEventListener('click', function() { if (!row.isConnected && row._reasonRow) row._reasonRow.remove(); });
-      row.appendChild(rmBtn);
+      var lockMark = document.createElement('div');
+      lockMark.textContent = '\ud83d\udd12';
+      lockMark.title = 'Found on the Orderlord screenshot — can\'t be removed';
+      lockMark.style.cssText = 'padding:10px 6px;font-size:14px;opacity:.75;';
+      row.appendChild(lockMark);
 
       // Reason + happy row
       var reasonRow = document.createElement('div');
@@ -2877,15 +2888,17 @@ function selectSite(site) {
   // Populate chef dropdown for this site
   // Fallback chefs if Sheet not available
   var chefFallback = {
-   bridport: ['Ali','Saiful','Shahed','Nayeb','Rahim','Lokman','Oni'],
-    dorchester: ['Rajat','Koies','Raju','Samir'],
+   bridport: ['Ali','Saiful','Shahed','Nayeb','Rahim','Lokman'],
+    dorchester: ['Koies','Raju'],
     rivaaz: ['Sawar','Sahan','Misbah','Rukon','Najmul','Mujamul','Mahfouz','Shumon']
   };
   // Chefs who must always be listed even if missing from the Staff tab
   var extraChefs = {
-    bridport: ['Oni'],
     rivaaz: ['Mahfouz','Shumon']
   };
+  // Leavers: never show these, even if they're still on the Staff tab of the sheet
+  var LEFT_CHEFS = ['oni','rajat','samir'];
+  var isLeaver = function(n) { return LEFT_CHEFS.indexOf(String(n || '').trim().toLowerCase()) !== -1; };
   var chefContainer = document.getElementById('f-chef-off');
   chefContainer.innerHTML = '';
   var halfDayContainer = document.getElementById('f-chef-half-day');
@@ -2924,7 +2937,7 @@ function selectSite(site) {
         if (chipsHalf) chipsHalf.innerHTML = '';
         if (offSel) offSel.innerHTML = '';
         if (halfSel) halfSel.innerHTML = '';
-        data.chefs.forEach(function(name) {
+        data.chefs.filter(function(name) { return !isLeaver(name); }).forEach(function(name) {
           makeChefBtn(null, name, false);
           makeChefBtn(null, name, true);
         });
@@ -3926,8 +3939,8 @@ function getLateOrdersData() {
   // AI-populated rows
   document.querySelectorAll('#late-list .ai-late-row').forEach(function(row) {
     var inputs = row.querySelectorAll('input');
-    var customer = inputs[0] ? inputs[0].value.trim() : row.dataset.orderNum || '';
-    var mins = inputs[1] ? inputs[1].value.trim() : (row.dataset.mins + ' mins') || '';
+    var customer = row.dataset.orderNum || (inputs[0] ? inputs[0].value.trim() : '');
+    var mins = row.dataset.mins ? row.dataset.mins + ' mins' : (inputs[1] ? inputs[1].value.trim() : '');
     var reason = row._reasonInp ? row._reasonInp.value.trim() : '';
     var happy = row.dataset.happy === 'yes' ? true : row.dataset.happy === 'no' ? false : undefined;
     var contacted = row.dataset.updated === 'yes' ? true : row.dataset.updated === 'no' ? false : undefined;
@@ -4099,7 +4112,22 @@ function cashCheckLines() {
   return ['⚠ CASH ' + c.word + ' ' + m(c.diff) + ' — EOD ' + (c.entered < 0 ? '-' : '') + m(c.entered) + ', should be ' + (c.expected < 0 ? '-' : '') + m(c.expected) + ' (' + calc + '). Reason: ' + c.reason];
 }
 
+// Report date is mandatory — a report can't be submitted without choosing the date it's for
+function validateReportDate() {
+  var el = document.getElementById('f-date');
+  if (el && el.value) return true;
+  alert('\u26a0 Please select the report date before submitting.');
+  if (el) {
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.style.borderColor = 'var(--red)';
+    setTimeout(function(){ el.style.borderColor = ''; }, 3000);
+    try { el.focus(); } catch (e) {}
+  }
+  return false;
+}
 async function submitReport() {
+  if (!currentSite) { alert('Please select a site first.'); return; }
+  if (!validateReportDate()) return;
   var rows = document.querySelectorAll('#driver-list .ai-driver-row');
   for (var ri = 0; ri < rows.length; ri++) {
     var rw = rows[ri], fi = rw.querySelector('.drv-fuel');
@@ -4117,6 +4145,7 @@ async function submitReport() {
 }
 function submitReportChecked() {
   if (!currentSite) { alert('Please select a site first.'); return; }
+  if (!validateReportDate()) return;
 
   // Validate Orderlord Daily Report — must be uploaded AND analysed
   if (!reportImageBase64 && !window._reportImageBase64) {
