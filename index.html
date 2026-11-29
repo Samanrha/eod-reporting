@@ -554,6 +554,7 @@ body{background:var(--green);color:var(--text);font-family:var(--sans);font-size
 
       <!-- LATE ORDERS -->
       <div class="section-title">Late Orders (25+ mins)</div>
+      <div style="font-size:11px;color:var(--muted);margin:-4px 0 10px;">Late orders found on the Orderlord screenshots are locked (🔒) and can't be removed. Add the reason, cause and customer status for each one.</div>
 
       <!-- AI screenshot upload for late orders -->
       <div id="late-upload-area"
@@ -2247,6 +2248,9 @@ async function analyseLateImage() {
       minsInp.type = 'text'; minsInp.value = order.minutes_late + ' mins';
       minsInp.placeholder = 'Mins late';
       minsInp.style.cssText = 'background:var(--green-mid);color:var(--gold);font-weight:700;';
+      // Late orders found on the Orderlord screenshots are locked: they can't be edited or deleted
+      nameInp.readOnly = true; minsInp.readOnly = true;
+      nameInp.title = minsInp.title = 'Found on the Orderlord screenshot — can\'t be changed or removed';
 
       var flag = document.createElement('div');
       flag.style.cssText = 'font-size:11px;color:var(--red);padding-top:11px;min-width:55px;font-weight:700;';
@@ -2256,9 +2260,11 @@ async function analyseLateImage() {
       row.appendChild(nameInp);
       row.appendChild(minsInp);
       row.appendChild(flag);
-      var rmBtn = makeRemoveBtn('late-list', row);
-      rmBtn.addEventListener('click', function() { if (!row.isConnected && row._reasonRow) row._reasonRow.remove(); });
-      row.appendChild(rmBtn);
+      var lockMark = document.createElement('div');
+      lockMark.textContent = '\ud83d\udd12';
+      lockMark.title = 'Found on the Orderlord screenshot — can\'t be removed';
+      lockMark.style.cssText = 'padding:10px 6px;font-size:14px;opacity:.75;';
+      row.appendChild(lockMark);
 
       // Reason + happy row
       var reasonRow = document.createElement('div');
@@ -2882,15 +2888,17 @@ function selectSite(site) {
   // Populate chef dropdown for this site
   // Fallback chefs if Sheet not available
   var chefFallback = {
-   bridport: ['Ali','Saiful','Shahed','Nayeb','Rahim','Lokman','Oni'],
-    dorchester: ['Rajat','Koies','Raju','Samir'],
+   bridport: ['Ali','Saiful','Shahed','Nayeb','Rahim','Lokman'],
+    dorchester: ['Koies','Raju'],
     rivaaz: ['Sawar','Sahan','Misbah','Rukon','Najmul','Mujamul','Mahfouz','Shumon']
   };
   // Chefs who must always be listed even if missing from the Staff tab
   var extraChefs = {
-    bridport: ['Oni'],
     rivaaz: ['Mahfouz','Shumon']
   };
+  // Leavers: never show these, even if they're still on the Staff tab of the sheet
+  var LEFT_CHEFS = ['oni','rajat','samir'];
+  var isLeaver = function(n) { return LEFT_CHEFS.indexOf(String(n || '').trim().toLowerCase()) !== -1; };
   var chefContainer = document.getElementById('f-chef-off');
   chefContainer.innerHTML = '';
   var halfDayContainer = document.getElementById('f-chef-half-day');
@@ -2929,7 +2937,7 @@ function selectSite(site) {
         if (chipsHalf) chipsHalf.innerHTML = '';
         if (offSel) offSel.innerHTML = '';
         if (halfSel) halfSel.innerHTML = '';
-        data.chefs.forEach(function(name) {
+        data.chefs.filter(function(name) { return !isLeaver(name); }).forEach(function(name) {
           makeChefBtn(null, name, false);
           makeChefBtn(null, name, true);
         });
@@ -3931,8 +3939,8 @@ function getLateOrdersData() {
   // AI-populated rows
   document.querySelectorAll('#late-list .ai-late-row').forEach(function(row) {
     var inputs = row.querySelectorAll('input');
-    var customer = inputs[0] ? inputs[0].value.trim() : row.dataset.orderNum || '';
-    var mins = inputs[1] ? inputs[1].value.trim() : (row.dataset.mins + ' mins') || '';
+    var customer = row.dataset.orderNum || (inputs[0] ? inputs[0].value.trim() : '');
+    var mins = row.dataset.mins ? row.dataset.mins + ' mins' : (inputs[1] ? inputs[1].value.trim() : '');
     var reason = row._reasonInp ? row._reasonInp.value.trim() : '';
     var happy = row.dataset.happy === 'yes' ? true : row.dataset.happy === 'no' ? false : undefined;
     var contacted = row.dataset.updated === 'yes' ? true : row.dataset.updated === 'no' ? false : undefined;
