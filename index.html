@@ -195,7 +195,7 @@ body{background:var(--green);color:var(--text);font-family:var(--sans);font-size
 
       <!-- Date dropdown: last 7 days -->
       <div class="field">
-        <label>Report Date</label>
+        <label>Report Date <span style="color:var(--red);">*</span></label>
         <select id="f-date" onchange="checkDuplicateDate()">
           <option value="">Select date...</option>
         </select>
@@ -4112,7 +4112,22 @@ function cashCheckLines() {
   return ['⚠ CASH ' + c.word + ' ' + m(c.diff) + ' — EOD ' + (c.entered < 0 ? '-' : '') + m(c.entered) + ', should be ' + (c.expected < 0 ? '-' : '') + m(c.expected) + ' (' + calc + '). Reason: ' + c.reason];
 }
 
+// Report date is mandatory — a report can't be submitted without choosing the date it's for
+function validateReportDate() {
+  var el = document.getElementById('f-date');
+  if (el && el.value) return true;
+  alert('\u26a0 Please select the report date before submitting.');
+  if (el) {
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.style.borderColor = 'var(--red)';
+    setTimeout(function(){ el.style.borderColor = ''; }, 3000);
+    try { el.focus(); } catch (e) {}
+  }
+  return false;
+}
 async function submitReport() {
+  if (!currentSite) { alert('Please select a site first.'); return; }
+  if (!validateReportDate()) return;
   var rows = document.querySelectorAll('#driver-list .ai-driver-row');
   for (var ri = 0; ri < rows.length; ri++) {
     var rw = rows[ri], fi = rw.querySelector('.drv-fuel');
@@ -4130,6 +4145,7 @@ async function submitReport() {
 }
 function submitReportChecked() {
   if (!currentSite) { alert('Please select a site first.'); return; }
+  if (!validateReportDate()) return;
 
   // Validate Orderlord Daily Report — must be uploaded AND analysed
   if (!reportImageBase64 && !window._reportImageBase64) {
