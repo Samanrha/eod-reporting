@@ -1722,6 +1722,38 @@ function setFloatForSite(site) {
 }
 
 // -- IMAGE UPLOAD HANDLERS ------------------------------------------
+// Send a request to the AI proxy, retrying automatically if the connection
+// drops or the AI is briefly busy (408 / 429 / 5xx / 529 / network error).
+// If it still fails, returns a JSON response with a plain-English error, so
+// callers never hit "Unexpected token '<' ... is not valid JSON".
+var AI_RETRY_STATUSES = [408, 429, 500, 502, 503, 504, 529];
+async function aiProxyFetch(options) {
+  var attempts = 3;
+  var lastStatus = 0, lastErr = null;
+  for (var i = 0; i < attempts; i++) {
+    if (i > 0) await new Promise(function(res) { setTimeout(res, 1500 * i); });
+    try {
+      var r = await fetch('/.netlify/functions/ai-proxy', options);
+      if (AI_RETRY_STATUSES.indexOf(r.status) !== -1 && i < attempts - 1) {
+        console.warn('AI proxy HTTP ' + r.status + ' — retrying (' + (i + 2) + '/' + attempts + ')');
+        lastStatus = r.status;
+        continue;
+      }
+      var ct = r.headers.get('content-type') || '';
+      if (ct.indexOf('application/json') !== -1) return r;
+      lastStatus = r.status;
+      break;
+    } catch (e) {
+      lastErr = e;
+      console.warn('AI proxy network error — retrying (' + (i + 2) + '/' + attempts + ')', e);
+    }
+  }
+  var msg = lastStatus === 408 || lastErr
+    ? 'Connection dropped while sending the screenshot — check the wifi and tap Try again'
+    : 'AI is busy or unavailable right now (code ' + (lastStatus || '?') + ') — tap Try again in a minute';
+  return new Response(JSON.stringify({ error: msg }), { status: lastStatus || 503, headers: { 'Content-Type': 'application/json' } });
+}
+
 // Shrink screenshots before they go to the AI. The AI scales images down to
 // ~1568px on the long edge anyway, so accuracy stays the same — but the upload
 // is ~10x smaller, so it still gets through on slow restaurant wifi.
@@ -1926,7 +1958,7 @@ async function analyseDeliveryImage() {
   var fetchPromises = allImgs.map(function(img, idx) {
     var key = imgKey(img.base64);
     if (window._deliveryCache[key]) return Promise.resolve(window._deliveryCache[key]);
-    return fetch('/.netlify/functions/ai-proxy', {
+    return aiProxyFetch({
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -2164,7 +2196,7 @@ async function analyseLateImage() {
   var fetchPromises = images.map(function(img, idx) {
     var cacheKey = imgKey(img.base64);
     if (window._lateCache[cacheKey]) return Promise.resolve(window._lateCache[cacheKey]);
-    return fetch('/.netlify/functions/ai-proxy', {
+    return aiProxyFetch({
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -2350,7 +2382,7 @@ async function analyseReportImage() {
   const selectedDate = document.getElementById('f-date').value;
 
   try {
-    const response = await fetch('/.netlify/functions/ai-proxy', {
+    const response = await aiProxyFetch({
       method: 'POST',
       headers: { 
         'Content-Type': 'application/json',
@@ -2393,6 +2425,7 @@ IMPORTANT: if the Paymentsense online row shows 0, 0.00 or is blank, paymentsens
     });
 
     const data = await response.json();
+    if (!data.content && data.error) throw new Error(typeof data.error === 'string' ? data.error : (data.error.message || 'AI request failed — tap Try again'));
     const text = data.content?.[0]?.text || '';
     // Extract JSON robustly - find the last complete JSON object
     let parsed = null;
@@ -2586,7 +2619,7 @@ async function analysePsImage() {
   const psOrderlordAmt = parseFloat(extractedReportData.paymentsense_online_amount || 0);
 
   try {
-    const response = await fetch('/.netlify/functions/ai-proxy', {
+    const response = await aiProxyFetch({
       method: 'POST',
       headers: { 
         'Content-Type': 'application/json',
@@ -2615,6 +2648,7 @@ Rules:
     });
 
     const data = await response.json();
+    if (!data.content && data.error) throw new Error(typeof data.error === 'string' ? data.error : (data.error.message || 'AI request failed — tap Try again'));
     const text = data.content?.[0]?.text || '';
     let parsed = null;
     const jsonObjs2 = [];
