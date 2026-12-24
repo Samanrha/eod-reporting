@@ -385,6 +385,13 @@ body{background:var(--green);color:var(--text);font-family:var(--sans);font-size
         </div>
         <div id="ps-analysis-status" style="font-size:12px;font-style:italic;color:var(--muted);margin-top:8px;"></div>
       </div>
+      <div class="field" id="ps-unavailable-wrap">
+        <label style="display:flex;align-items:center;gap:10px;cursor:pointer;text-transform:none;letter-spacing:0;font-size:13px;color:var(--text);">
+          <input type="checkbox" id="f-ps-unavailable" onchange="togglePsUnavailable(this)" style="width:20px;height:20px;accent-color:var(--gold);">
+          Paymentsense is not working tonight &mdash; send the EOD without the screenshot
+        </label>
+        <div id="ps-unavailable-note" style="display:none;font-size:12px;color:var(--amber);margin-top:6px;">The card payments won't be checked against Paymentsense tonight. This will be flagged on the EOD so it can be checked later.</div>
+      </div>
       <div id="ps-data-section" style="display:none;">
         <div style="background:var(--surface3);border:1px solid var(--border);border-radius:6px;padding:14px;margin-bottom:14px;">
           <div style="font-size:11px;color:var(--gold);text-transform:uppercase;letter-spacing:2px;margin-bottom:10px;">Extracted from Paymentsense</div>
@@ -4105,6 +4112,18 @@ async function checkDorchCash() {
   window._cashCheck = { entered: entered, expected: c.expected, diff: diff, word: word, reason: reason, parts: c };
   return true;
 }
+function togglePsUnavailable(el) {
+  window._psUnavailable = !!(el && el.checked);
+  var note = document.getElementById('ps-unavailable-note');
+  if (note) note.style.display = window._psUnavailable ? 'block' : 'none';
+  var area = document.getElementById('ps-upload-area');
+  if (area) area.style.opacity = window._psUnavailable ? '0.4' : '';
+}
+function psUnavailableLines() {
+  if (currentSite !== 'bridport' || !window._psUnavailable) return [];
+  if (psImageBase64 || window._psImageBase64) return [];
+  return ['\u26a0 PAYMENTSENSE NOT WORKING \u2014 no Paymentsense screenshot, card payments not checked tonight'];
+}
 function cashCheckLines() {
   var c = window._cashCheck; if (!c) return [];
   var p = c.parts, m = function(n){ return '£' + Math.abs(n).toFixed(2); };
@@ -4237,7 +4256,7 @@ function submitReportChecked() {
   }
 
   // Validate Paymentsense — must be uploaded AND analysed (Bridport only)
-  if (currentSite === 'bridport') {
+  if (currentSite === 'bridport' && !window._psUnavailable) {
     if (!psImageBase64 && !window._psImageBase64) {
       alert('\u26a0 Please upload the Paymentsense Transaction History screenshot before submitting.');
       var pArea = document.getElementById('ps-upload-area');
@@ -4408,7 +4427,8 @@ function submitReportChecked() {
     stock: document.getElementById('f-stock').value.trim(),
     wastage: document.getElementById('f-wastage').value.trim(),
     deposits: getDeposits(),
-    issues: cashCheckLines().concat(fuelOverrideLines()).concat(getListValues('issue-list', 'textarea')),
+    psUnavailable: !!window._psUnavailable,
+    issues: psUnavailableLines().concat(cashCheckLines()).concat(fuelOverrideLines()).concat(getListValues('issue-list', 'textarea')),
     fuelOverrides: getFuelOverrides(),
     packChecks: packingApplies() ? getPackChecks() : [],
     missingItems: (!packingApplies() || document.getElementById('f-no-missing').checked) ? [] : getMissingItems(),
@@ -4633,6 +4653,10 @@ function resetForm() {
   var ocInc = document.getElementById('opening-checklist-incomplete'); if (ocInc) ocInc.style.display = 'none';
   window._psNoTransactions = false;
   window._psMissingPayment = false;
+  window._psUnavailable = false;
+  var psUn = document.getElementById('f-ps-unavailable'); if (psUn) psUn.checked = false;
+  var psUnNote = document.getElementById('ps-unavailable-note'); if (psUnNote) psUnNote.style.display = 'none';
+  var psArea0 = document.getElementById('ps-upload-area'); if (psArea0) psArea0.style.opacity = '';
   var noTxWrap = document.getElementById('ps-no-transactions-wrap'); if (noTxWrap) noTxWrap.style.display = 'none';
   var missingReason = document.getElementById('f-ps-missing-reason'); if (missingReason) missingReason.value = '';
   var drinksSection = document.getElementById('drinks-order-section');
